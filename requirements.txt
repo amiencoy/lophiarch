@@ -8,7 +8,7 @@
 # Update these pins through Dependabot and verify them on Python 3.11 and 3.14.
 aiogram==3.33.0
 fastmcp==3.4.10
-httpx==0.28.1
+httpx==0.29.0
 mcp==1.30.0
 msgpack==1.2.4
 python-dotenv==1.2.3
