@@ -2,18 +2,13 @@
   "schema_version": 1,
   "source": "github_rest_api",
   "repository": "amiencoy/lophiarch",
-  "captured_at": "2026-12-03T00:23:03.320962+00:00",
+  "captured_at": "2026-12-04T03:07:38.759809+00:00",
   "window": "GitHub rolling 14 days; UTC; current day may be partial",
   "data": {
     "clones": {
-      "count": 224,
-      "uniques": 82,
+      "count": 222,
+      "uniques": 81,
       "clones": [
-        {
-          "timestamp": "2026-11-18T00:00:00Z",
-          "count": 7,
-          "uniques": 7
-        },
         {
           "timestamp": "2026-11-19T00:00:00Z",
           "count": 4,
@@ -78,6 +73,11 @@
           "timestamp": "2026-12-01T00:00:00Z",
           "count": 6,
           "uniques": 5
+        },
+        {
+          "timestamp": "2026-12-02T00:00:00Z",
+          "count": 5,
+          "uniques": 4
         }
       ]
     },
@@ -85,11 +85,6 @@
       "count": 9,
       "uniques": 3,
       "views": [
-        {
-          "timestamp": "2026-11-18T00:00:00Z",
-          "count": 0,
-          "uniques": 0
-        },
         {
           "timestamp": "2026-11-19T00:00:00Z",
           "count": 0,
@@ -154,6 +149,11 @@
           "timestamp": "2026-12-01T00:00:00Z",
           "count": 2,
           "uniques": 1
+        },
+        {
+          "timestamp": "2026-12-02T00:00:00Z",
+          "count": 0,
+          "uniques": 0
         }
       ]
     },

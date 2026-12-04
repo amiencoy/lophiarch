@@ -1,6 +1,6 @@
 # Lophiarch traffic
 
-Last successful capture (UTC): **2026-12-03T00:23:03.320962+00:00**
+Last successful capture (UTC): **2026-12-04T03:07:38.759809+00:00**
 
 GitHub rolling 14-day totals, not lifetime totals.
 
@@ -8,8 +8,8 @@ GitHub rolling 14-day totals, not lifetime totals.
 |---|---:|
 | Views | 9 |
 | Unique visitors | 3 |
-| Clones | 224 |
-| Unique cloners | 82 |
+| Clones | 222 |
+| Unique cloners | 81 |
 
 Clones may include CI and other automation; unique cloners are not active users.
 Do not sum unique counts across days or overlapping snapshots.
