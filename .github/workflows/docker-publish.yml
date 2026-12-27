@@ -1,7 +1,8 @@
 # ==================================================================================== #
 # GitHub Actions Workflow for Lophiarch: Automated Docker Image Publish.              #
 # This pipeline runs on relevant main changes, SemVer tags, or manual dispatch.        #
-# It builds the Lophiarch image and publishes it to GitHub Container Registry (ghcr). #
+# It builds the Lophiarch image once, pushes it to GitHub Container Registry (ghcr),   #
+# then mirrors the exact same digest to Hugging Face (cr.hf.co) and Docker Hub.        #
 # Note: Ensure you have granted the repository permissions to write to packages.       #
 # ==================================================================================== #
 
@@ -57,6 +58,7 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Build and push Docker image
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -66,3 +68,98 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # Mirroring: copy the digest that was just pushed to GHCR into the secondary
+      # registries. buildx imagetools copies the manifest and layers registry-to-registry
+      # without rebuilding or pulling the image locally, so every registry serves the
+      # same digest. Repos must already exist on Hugging Face; Docker Hub creates them
+      # on first push.
+      #
+      # Required repository variables (Settings -> Variables):
+      #   HF_NAMESPACE        Hugging Face user or org that owns the container repos
+      #   HF_USERNAME         Hugging Face username used for `docker login cr.hf.co`
+      #   DOCKERHUB_USERNAME  Docker Hub username
+      # Required repository secrets (Settings -> Secrets):
+      #   HF_TOKEN            Hugging Face token with write access to the container repos
+      #   DOCKERHUB_TOKEN     Docker Hub access token with Read & Write permission
+      #
+      # Mirroring is skipped with a warning until all of the above are configured, so
+      # a missing setup never fails the GHCR publish.
+      - name: Check mirroring configuration
+        id: mirror_config
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          HF_NAMESPACE: ${{ vars.HF_NAMESPACE }}
+          HF_USERNAME: ${{ vars.HF_USERNAME }}
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+        run: |
+          missing=""
+          for name in HF_TOKEN DOCKERHUB_TOKEN HF_NAMESPACE HF_USERNAME DOCKERHUB_USERNAME; do
+            if [ -z "${!name:-}" ]; then
+              missing="$missing $name"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::Mirroring skipped; missing repository configuration:$missing"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Log in to Hugging Face Container Registry
+        if: steps.mirror_config.outputs.enabled == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: cr.hf.co
+          username: ${{ vars.HF_USERNAME }}
+          password: ${{ secrets.HF_TOKEN }}
+
+      - name: Log in to Docker Hub
+        if: steps.mirror_config.outputs.enabled == 'true'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Mirror image to Hugging Face and Docker Hub
+        if: steps.mirror_config.outputs.enabled == 'true'
+        env:
+          SOURCE_REPO: ghcr.io/${{ github.repository }}
+          HF_REPO: cr.hf.co/${{ vars.HF_NAMESPACE }}/${{ github.event.repository.name }}
+          DOCKERHUB_REPO: docker.io/${{ vars.DOCKERHUB_USERNAME }}/${{ github.event.repository.name }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$DIGEST" ]; then
+            echo "::error::Build step did not report an image digest."
+            exit 1
+          fi
+
+          for repo in "$HF_REPO" "$DOCKERHUB_REPO"; do
+            case "$repo" in
+              *//*|*:/)
+                echo "::error::Repository name is incomplete ('$repo'). Set the HF_NAMESPACE, HF_USERNAME and DOCKERHUB_USERNAME repository variables."
+                exit 1
+                ;;
+            esac
+          done
+
+          mirrored=0
+          while IFS= read -r ghcr_ref; do
+            [ -z "$ghcr_ref" ] && continue
+            tag="${ghcr_ref##*:}"
+            for repo in "$HF_REPO" "$DOCKERHUB_REPO"; do
+              echo "::group::Mirroring $SOURCE_REPO@$DIGEST -> $repo:$tag"
+              docker buildx imagetools create --prefer-index=false --tag "$repo:$tag" "$SOURCE_REPO@$DIGEST"
+              echo "::endgroup::"
+              mirrored=$((mirrored + 1))
+            done
+          done <<< "$TAGS"
+
+          if [ "$mirrored" -eq 0 ]; then
+            echo "::error::No image tags were produced by the metadata step."
+            exit 1
+          fi
